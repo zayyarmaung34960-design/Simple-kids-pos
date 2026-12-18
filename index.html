@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="my">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0284c7" />
+    <title>Simple Kids POS - ကလေးအဝတ်အထည်နှင့် အသုံးအဆောင် POS</title>
+    <style id="kidspos-core-css">
+      :root {
+        --primary: #0284c7;
+        --primary-dark: #0369a1;
+        --primary-bg: #f0f9ff;
+        --accent: #0d9488;
+        --accent-bg: #f0fdfa;
+        --gold: #d97706;
+        --gold-bg: #fffbeb;
+        --bg: #f1f5f9;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #cbd5e1;
+        --danger: #dc2626;
+        --danger-bg: #fef2f2;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+        font-family: 'Pyidaungsu', 'Noto Sans Myanmar', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        padding-bottom: 80px;
+      }
+
+      /* Login Screen */
+      .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 18px; background: linear-gradient(135deg, #0284c7, #0d9488); }
+      .login-card { background: #fff; width: 100%; max-width: 440px; border-radius: 22px; padding: 26px 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.22); text-align: center; }
+      .brand-badge { display: inline-flex; align-items: center; justify-content: center; width: 70px; height: 70px; border-radius: 20px; background: linear-gradient(135deg, #e0f2fe, #ccfbf1); font-size: 36px; margin-bottom: 10px; border: 2px solid #7dd3fc; }
+      .login-card h1 { font-size: 23px; font-weight: 800; color: var(--primary-dark); }
+      .login-card p { color: var(--muted); font-size: 13px; margin: 6px 0 18px; }
+
+      /* Buttons */
+      .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 13px; border-radius: 10px; border: none; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .btn:active { transform: scale(0.98); }
+      .btn-primary { background: linear-gradient(135deg, #0284c7, #0d9488); color: #fff; }
+      .btn-teal { background: var(--accent); color: #fff; }
+      .btn-gold { background: var(--gold); color: #fff; }
+      .btn-outline { background: #fff; color: var(--text); border: 1.5px solid var(--border); }
+      .btn-danger { background: var(--danger); color: #fff; }
+      .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+      .btn-xs { padding: 4px 8px; font-size: 11px; border-radius: 7px; }
+      .btn-block { width: 100%; }
+
+      /* Topbar & Navigation */
+      .topbar { background: linear-gradient(90deg, #0284c7, #0d9488); color: #fff; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 40; box-shadow: 0 2px 10px rgba(2,132,199,0.22); }
+      .topbar-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+      .topbar-title h2 { font-size: 15.5px; font-weight: 800; }
+      .sync-pill { font-size: 11px; padding: 3px 9px; border-radius: 99px; font-weight: 700; background: rgba(255,255,255,0.24); white-space: nowrap; }
+      .sync-pill.offline { background: #fef3c7; color: #92400e; }
+      .topbar-actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+
+      .branch-bar { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 8px 10px; display: flex; gap: 7px; overflow-x: auto; align-items: center; max-width: 100%; }
+      .branch-chip { padding: 6px 12px; border-radius: 10px; border: 1.5px solid var(--border); background: #f8fafc; font-weight: 700; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+      .branch-chip.active { background: var(--primary-bg); border-color: var(--primary); color: var(--primary-dark); }
+      .branch-chip.consolidated.active { background: var(--gold-bg); border-color: var(--gold); color: #92400e; }
+
+      .nav-tabs { display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; max-width: 100%; }
+      .nav-tab { padding: 7px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: var(--muted); font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+      .nav-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+      .container { width: 100%; max-width: 1380px; margin: 0 auto; padding: 8px 10px 44px; }
+
+      /* Strict Non-Overflow Phone Mode vs Tablet Mode */
+      .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: 100%; }
+      .grid-2 > * { min-width: 0; max-width: 100%; }
+      body.tablet-mode .grid-2 { grid-template-columns: minmax(0, 1.32fr) minmax(310px, 1fr); align-items: start; }
+      body.tablet-mode #pos-cart-panel { position: sticky; top: 62px; min-width: 0; max-width: 100%; }
+      body.tablet-mode #pos-cart-panel .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      body.phone-mode .container { width: 100%; max-width: 100vw; padding: 6px 8px 60px; }
+      body.phone-mode .card { padding: 11px; }
+      body.phone-mode .prod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      body.tablet-mode .prod-grid { grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 9px; }
+
+      .phone-float-bar { position: fixed; bottom: 12px; left: 10px; right: 10px; background: linear-gradient(90deg, #0369a1, #0f766e); color: #fff; padding: 12px 16px; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 60; box-shadow: 0 10px 25px rgba(3,105,161,0.35); font-weight: 800; font-size: 14px; cursor: pointer; }
+      body.tablet-mode .phone-float-bar { display: none !important; }
+
+      /* KPI Cards */
+      .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 11px; }
+      body.phone-mode .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+      .kpi-card { background: #fff; padding: 10px 11px; border-radius: 12px; border: 1px solid #e2e8f0; border-left: 4px solid var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.03); min-width: 0; }
+      .kpi-card.teal { border-left-color: var(--accent); }
+      .kpi-card.gold { border-left-color: var(--gold); }
+      .kpi-card.danger { border-left-color: var(--danger); }
+      .kpi-label { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+      .kpi-val { font-size: 15px; font-weight: 800; margin-top: 2px; word-break: break-word; }
+
+      /* Generic Card & Forms */
+      .card { background: #fff; border-radius: 14px; padding: 13px; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 12px; min-width: 0; max-width: 100%; }
+      .card-title { font-size: 14.5px; font-weight: 800; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; }
+      .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+      .field { min-width: 0; }
+      .field label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
+      .field input, .field select, .field textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 9px; font-size: 13px; background: #fff; color: var(--text); font-family: inherit; }
+      .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--primary); }
+      .input-with-btn { display: flex; gap: 6px; align-items: stretch; }
+      .input-with-btn input { flex: 1; min-width: 0; }
+
+      /* Barcode Scanner Toolbar */
+      .scan-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--primary-bg); border: 1px solid #bae6fd; padding: 8px 10px; border-radius: 11px; margin-bottom: 9px; }
+      .scan-status { font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 99px; background: #fff; border: 1px solid #bae6fd; color: var(--primary-dark); display: inline-flex; align-items: center; gap: 5px; }
+      .scan-status.warn { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+      .pricecheck-on { background: #0d9488 !important; color: #fff !important; border-color: #0d9488 !important; }
+
+      /* Origin & Category Filter Chips */
+      .cat-bar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 7px; margin-bottom: 7px; max-width: 100%; }
+      .cat-chip { padding: 5px 11px; border-radius: 99px; border: 1px solid var(--border); background: #f8fafc; font-size: 11.5px; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+      .cat-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+      .cat-chip.origin.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+      /* Kids Product Cards */
+      .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 9px; width: 100%; }
+      .prod-item { border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 10px; background: #fff; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 2px 5px rgba(15,23,42,0.03); min-width: 0; }
+      .prod-item:hover { border-color: var(--primary); background: var(--primary-bg); }
+      .prod-item:active { transform: scale(0.98); border-color: var(--primary); background: var(--primary-bg); }
+      .prod-item.low-stock { border-color: #fca5a5; background: #fef2f2; }
+      .prod-item.exp-warn { border-color: #fbbf24; background: #fffbeb; }
+      .prod-badges { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+      .prod-brand { font-size: 10px; font-weight: 700; color: #92400e; background: #fef3c7; padding: 2px 6px; border-radius: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .prod-origin { font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 5px; background: #e0f2fe; color: #0369a1; }
+      .prod-origin.cn { background: #fee2e2; color: #991b1b; }
+      .prod-origin.th { background: #ccfbf1; color: #0f766e; }
+      .prod-name { font-size: 12.5px; font-weight: 800; color: #0f172a; line-height: 1.35; word-break: break-word; }
+      .prod-variant { font-size: 10.5px; font-weight: 700; color: #0369a1; margin-top: 2px; }
+      .prod-code { font-size: 10px; color: #475569; font-family: 'Courier New', monospace; margin-top: 2px; word-break: break-all; }
+      .prod-exp { font-size: 10px; font-weight: 700; color: #b45309; margin-top: 2px; }
+      .prod-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+      .prod-price { font-size: 13.5px; font-weight: 800; color: var(--primary-dark); }
+
+      /* Tables & Badges */
+      .table-wrap { overflow-x: auto; max-width: 100%; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+      th { background: #f8fafc; font-weight: 800; color: var(--muted); }
+      .num { text-align: right; font-variant-numeric: tabular-nums; }
+      .badge { padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 700; display: inline-block; }
+      .badge-active { background: #dcfce7; color: #166534; }
+      .badge-expired { background: #fee2e2; color: #991b1b; }
+      .badge-credit { background: #fef3c7; color: #92400e; }
+      .badge-warn { background: #ffedd5; color: #c2410c; }
+
+      /* Cart */
+      .cart-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--border); gap: 6px; }
+      .qty-ctrl { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+      .qty-btn { width: 27px; height: 27px; border-radius: 8px; border: 1.5px solid var(--border); background: #f8fafc; font-weight: 800; cursor: pointer; }
+      .qty-pill-num { min-width: 32px; text-align: center; padding: 3px 5px; border-radius: 7px; border: 1px solid var(--border); background: #fff; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+
+      /* Modals & Toast */
+      .toast { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 99px; font-size: 12.5px; font-weight: 700; z-index: 9999; box-shadow: 0 8px 20px rgba(0,0,0,0.3); max-width: 92vw; text-align: center; }
+      .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.72); display: flex; align-items: center; justify-content: center; padding: 12px; z-index: 999; }
+      .modal-box { background: #fff; width: 100%; max-width: 470px; border-radius: 18px; padding: 16px; max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.38); }
+      .modal-box.wide { max-width: 680px; }
+
+      /* Camera Barcode Scanner Modal */
+      .cam-box { background: #0f172a; border-radius: 12px; overflow: hidden; min-height: 220px; position: relative; margin: 8px 0; }
+      #cam-reader { width: 100%; }
+      #cam-reader video { border-radius: 10px; width: 100% !important; height: auto !important; }
+      .cam-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .cam-hint { font-size: 11.5px; color: #475569; background: #f1f5f9; padding: 8px 10px; border-radius: 9px; margin-top: 8px; line-height: 1.5; }
+
+      /* Barcode Hang-Tag / Sticker Labels */
+      .label-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+      .barcode-label { border: 1.5px dashed #94a3b8; border-radius: 8px; padding: 8px; text-align: center; background: #fff; color: #000; page-break-inside: avoid; break-inside: avoid; }
+      .barcode-label svg { width: 100%; max-width: 190px; height: 48px; display: block; margin: 4px auto; }
+
+      /* Receipt Paper */
+      .receipt-paper { background: #fff; border: 1.5px dashed #94a3b8; padding: 14px; font-family: 'Courier New', monospace; font-size: 12px; color: #000; border-radius: 8px; }
+
+      /* User Guide Book */
+      .guide-card { border: 1.5px solid #e2e8f0; border-radius: 12px; margin-bottom: 9px; background: #fff; overflow: hidden; }
+      .guide-card summary { padding: 11px 13px; font-weight: 800; font-size: 13.5px; cursor: pointer; background: #f8fafc; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+      .guide-card[open] summary { background: var(--primary-bg); color: var(--primary-dark); border-bottom: 1px solid #bae6fd; }
+      .guide-body { padding: 11px 13px; font-size: 12.5px; color: #1e293b; line-height: 1.65; }
+      .guide-step { margin: 5px 0; padding-left: 4px; }
+      .guide-tip { background: var(--gold-bg); border-left: 4px solid var(--gold); padding: 8px 10px; border-radius: 8px; margin-top: 8px; font-size: 12px; color: #78350f; }
+      .faq-item { border-bottom: 1px dashed #e2e8f0; padding: 7px 0; }
+      .faq-item:last-child { border-bottom: none; }
+
+      /* Support & Renewal Contact Card */
+      .contact-card { background: linear-gradient(135deg, #f0f9ff, #f0fdfa); border: 1.5px solid #7dd3fc; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+      .contact-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 0; border-bottom: 1px dashed #cbd5e1; font-size: 13px; }
+      .contact-row:last-child { border-bottom: none; }
+      .contact-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+      /* Print Support: Receipt OR Barcode Stickers */
+      @media print {
+        body * { visibility: hidden !important; }
+        body:not(.printing-labels) #printable-receipt,
+        body:not(.printing-labels) #printable-receipt * { visibility: visible !important; }
+        body:not(.printing-labels) #printable-receipt { position: absolute; left: 0; top: 0; width: 100%; border: none !important; padding: 0 !important; background: #fff; }
+        body.printing-labels #printable-labels,
+        body.printing-labels #printable-labels * { visibility: visible !important; }
+        body.printing-labels #printable-labels { position: absolute; left: 0; top: 0; width: 100%; background: #fff; padding: 6px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
