@@ -140,7 +140,8 @@ export function barcodeMatches(storedRaw, scannedRaw) {
   const b = normalizeBarcode(scannedRaw).toUpperCase();
   if (!a || !b) return false;
   if (a === b) return true;
-  if (/^\d{12}$/.test(a) && /^\d{13}$/.test(b) && `0${a}` === b) return true; if (/^\d{13}$/.test(a) && /^\d{12}$/.test(b) && a === `0${b}`) return true;
+  if (/^\d{12}$/.test(a) && /^\d{13}$/.test(b) && `0${a}` === b) return true;
+  if (/^\d{13}$/.test(a) && /^\d{12}$/.test(b) && a === `0${b}`) return true;
   return false;
 }
 
@@ -520,7 +521,7 @@ export async function openCameraScannerModal({
     scanCount += 1;
 
     lastEl.style.display = 'block';
-    lastEl.textContent = `✅ ဖတ်ပြီး (#${scanCount}):${clean}`;
+    lastEl.textContent = `✅ ဖတ်ပြီး (#${scanCount}): ${clean}`;
 
     if (typeof onScan === 'function') {
       await onScan(clean, { source: 'camera', continuous: continuousMode });
@@ -758,7 +759,8 @@ export function openScannerTestModal({ toast, onPrefsChanged } = {}) {
         <div><strong>ဖတ်မိသော မူရင်းစာသား:</strong> <code>${escapeHtml(raw)}</code></div>
         <div><strong>စနစ်က လက်ခံမည့် Barcode:</strong> <strong style="color:#0369a1;">${escapeHtml(clean)}</strong> (${clean.length} လုံး)</div>
         <div><strong>ပုံစံ (Format):</strong> ${info.format} • Check Digit: ${digitNote}</div>
-        <div><strong>Suffix:</strong> ${e.key} • <strong>အမြန်နှုန်း:</strong> ${avgGap} ms/char</div>${hadMm ? `<div style="color:#dc2626; font-weight:700; margin-top:4px;">⚠️ မြန်မာဂဏန်း ဝင်လာပါသည် — App က အလိုအလျောက် ပြောင်းပေးထားသော်လည်း Scanner သုံးချိန် Physical Keyboard ကို English (US) ပြောင်းထားရန် အကြံပြုပါသည်။</div>` : ''}
+        <div><strong>Suffix:</strong> ${e.key} • <strong>အမြန်နှုန်း:</strong> ${avgGap} ms/char</div>
+        ${hadMm ? `<div style="color:#dc2626; font-weight:700; margin-top:4px;">⚠️ မြန်မာဂဏန်း ဝင်လာပါသည် — App က အလိုအလျောက် ပြောင်းပေးထားသော်လည်း Scanner သုံးချိန် Physical Keyboard ကို English (US) ပြောင်းထားရန် အကြံပြုပါသည်။</div>` : ''}
       `;
       playScanSound(clean.length >= 4 ? 'ok' : 'error');
       testInp.value = '';
@@ -899,4 +901,95 @@ export function openLabelPrintModal({ items = [], businessName = 'Simple Kids PO
         </div>
         <div class="field" style="display:flex; flex-direction:column; justify-content:center; gap:5px; font-size:12px;">
           <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input id="lbl-show-biz" type="checkbox" checked style="width:auto;" /> ဆိုင်အမည် ပြမည်</label>
-          <label style="display:flex; align-items:center
+          <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input id="lbl-show-var" type="checkbox" checked style="width:auto;" /> အသက် / ဆိုဒ် / အရောင် ပြမည်</label>
+          <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input id="lbl-show-price" type="checkbox" checked style="width:auto;" /> ရောင်းဈေး ပြမည်</label>
+          <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input id="lbl-show-exp" type="checkbox" style="width:auto;" /> သက်တမ်းကုန်ရက် ပြမည်</label>
+        </div>
+      </div>
+
+      <div id="printable-labels" class="label-grid" style="max-height:50vh; overflow-y:auto; padding:4px; margin-bottom:10px;"></div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="lbl-print" class="btn btn-primary" style="flex:1;">🖨️ Barcode စတစ်ကာ Print ထုတ်မည်</button>
+        ${valid.length === 1 ? `<button id="lbl-dl-svg" class="btn btn-outline">⬇️ SVG သိမ်းမည်</button>` : ''}
+      </div>
+      <div class="cam-hint">
+        💡 Wi-Fi / USB Label Printer (သို့မဟုတ်) A4 စတစ်ကာ/ကတ်ထူစာရွက်ဖြင့် Print ထုတ်ပြီး တရုတ်/ထိုင်းတင်သွင်း အဝတ်အထည် Hang-Tag၊ ဆံကလစ်ကတ်၊ ဒိုင်ပါခွဲထုပ်နှင့် လက်ဆောင်ဘူးများပေါ် ချိတ်ကပ်သုံးနိုင်ပါသည်။
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const area = modal.querySelector('#printable-labels');
+
+  const draw = () => {
+    const html = [];
+    valid.forEach((it) => {
+      const code = normalizeBarcode(it.barcode);
+      const svg = renderBarcodeSVG(code);
+      const priceText = `${Number(it.sellPrice || 0).toLocaleString('en-US')} Ks`;
+      for (let c = 0; c < copies; c++) {
+        html.push(`
+          <div class="barcode-label">
+            ${showBiz ? `<div style="font-size:10px; font-weight:700; color:#0369a1;">${escapeHtml(businessName)}</div>` : ''}
+            <div style="font-size:11.5px; font-weight:800; line-height:1.25;">${escapeHtml(it.itemName)}</div>
+            ${showVariant && it.variant ? `<div style="font-size:10px; font-weight:700; color:#0f766e;">${escapeHtml(it.variant)}</div>` : ''}
+            ${svg}
+            <div style="font-size:10.5px; font-family:'Courier New',monospace; letter-spacing:1px;">${escapeHtml(code)}</div>
+            ${showExp && it.expiryDate ? `<div style="font-size:9.5px; color:#b45309; font-weight:700;">EXP: ${escapeHtml(it.expiryDate)}</div>` : ''}
+            ${showPrice ? `<div style="font-size:12px; font-weight:800; margin-top:1px;">${priceText}</div>` : ''}
+          </div>
+        `);
+      }
+    });
+    area.innerHTML = html.join('');
+  };
+
+  draw();
+
+  modal.querySelector('#lbl-copies').oninput = (e) => {
+    copies = Math.max(1, Math.min(50, Number(e.target.value || 1)));
+    draw();
+  };
+  modal.querySelector('#lbl-show-biz').onchange = (e) => { showBiz = e.target.checked; draw(); };
+  modal.querySelector('#lbl-show-var').onchange = (e) => { showVariant = e.target.checked; draw(); };
+  modal.querySelector('#lbl-show-price').onchange = (e) => { showPrice = e.target.checked; draw(); };
+  modal.querySelector('#lbl-show-exp').onchange = (e) => { showExp = e.target.checked; draw(); };
+
+  const cleanupPrint = () => { document.body.classList.remove('printing-labels'); };
+  const onAfterPrint = () => {
+    cleanupPrint();
+    window.removeEventListener('afterprint', onAfterPrint);
+  };
+
+  modal.querySelector('#lbl-print').onclick = () => {
+    document.body.classList.add('printing-labels');
+    window.addEventListener('afterprint', onAfterPrint);
+    setTimeout(() => {
+      window.print();
+      setTimeout(cleanupPrint, 1200);
+    }, 80);
+  };
+
+  if (modal.querySelector('#lbl-dl-svg')) {
+    modal.querySelector('#lbl-dl-svg').onclick = () => {
+      const code = normalizeBarcode(valid[0].barcode);
+      const svg = renderBarcodeSVG(code);
+      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `KidsBarcode_${code}.svg`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (toast) toast(`KidsBarcode_${code}.svg သိမ်းပြီးပါပြီ`);
+    };
+  }
+
+  modal.querySelector('#lbl-close').onclick = () => {
+    cleanupPrint();
+    modal.remove();
+  };
+}
+
+// END OF src/barcode.js
