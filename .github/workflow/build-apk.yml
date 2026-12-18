@@ -1,1 +1,253 @@
 
+name: Build Simple Kids POS APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Accept Preinstalled Android SDK Licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Cache Permanent Android Signing Keystore
+        uses: actions/cache@v4
+        with:
+          path: release-key.jks
+          key: simplepos-permanent-keystore-v1
+
+      - name: Create Config Files
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          SECRET_WEB_CLIENT_ID: ${{ secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const APP_ID = "com.simplepos.kids";
+            let clientId = (process.env.SECRET_WEB_CLIENT_ID || "").trim();
+            if (fs.existsSync("google-services.json")) {
+              try {
+                const gs = JSON.parse(fs.readFileSync("google-services.json", "utf8"));
+                const clients = (gs.client || []).flatMap(c => c.oauth_client || []);
+                const web = clients.find(o => o.client_type === 3);
+                if (web && web.client_id) clientId = web.client_id.trim();
+              } catch (e) {}
+            }
+            if (!clientId) clientId = "1234567890-placeholder.apps.googleusercontent.com";
+            fs.appendFileSync(process.env.GITHUB_ENV, "CLIENT_ID=" + clientId + "\n");
+            const envLines = [
+              "VITE_FIREBASE_API_KEY=" + (process.env.VITE_FIREBASE_API_KEY || "").trim(),
+              "VITE_FIREBASE_AUTH_DOMAIN=" + (process.env.VITE_FIREBASE_AUTH_DOMAIN || "").trim(),
+              "VITE_FIREBASE_PROJECT_ID=" + (process.env.VITE_FIREBASE_PROJECT_ID || "").trim(),
+              "VITE_FIREBASE_STORAGE_BUCKET=" + (process.env.VITE_FIREBASE_STORAGE_BUCKET || "").trim(),
+              "VITE_FIREBASE_MESSAGING_SENDER_ID=" + (process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
+              "VITE_FIREBASE_APP_ID=" + (process.env.VITE_FIREBASE_APP_ID || "").trim(),
+              "VITE_GOOGLE_WEB_CLIENT_ID=" + clientId
+            ];
+            fs.writeFileSync(".env", envLines.join("\n") + "\n");
+            const capCfg = {
+              appId: APP_ID,
+              appName: "Simple Kids POS",
+              webDir: "dist",
+              server: {
+                androidScheme: "https"
+              },
+              plugins: {
+                GoogleAuth: {
+                  scopes: ["profile", "email"],
+                  serverClientId: clientId,
+                  forceCodeForRefreshToken: true
+                }
+              }
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(capCfg, null, 2));
+          '
+
+      - name: Install Dependencies & Build Web
+        run: |
+          npm install --no-audit --no-fund --legacy-peer-deps
+          npm run build
+
+      - name: Add Android, Scanner/Bluetooth Permissions & Kids Boutique Icon
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          if ! grep -q "server_client_id" android/app/src/main/res/values/strings.xml; then
+            sed -i "s|</resources>|    <string name=\"server_client_id\">${{ env.CLIENT_ID }}</string>\n</resources>|" android/app/src/main/res/values/strings.xml
+          fi
+          GOOGLE_GRADLE="node_modules/@codetrix-studio/capacitor-google-auth/android/build.gradle"
+          if [ -f "$GOOGLE_GRADLE" ] && ! grep -q "namespace " "$GOOGLE_GRADLE"; then
+            sed -i 's/android {/android {\n    namespace "com.codetrixstudio.capacitor.GoogleAuth"/' "$GOOGLE_GRADLE"
+          fi
+          if [ -f "google-services.json" ]; then
+            cp google-services.json android/app/google-services.json
+          fi
+
+          python3 - << 'PY'
+          import os, zlib, struct, math
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              manifest = f.read()
+
+          entries = [
+              ("android.permission.CAMERA", '<uses-permission android:name="android.permission.CAMERA" />'),
+              ('android.hardware.camera"', '<uses-feature android:name="android.hardware.camera" android:required="false" />'),
+              ("android.hardware.camera.autofocus", '<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />'),
+              ('android.permission.BLUETOOTH"', '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />'),
+              ("android.permission.BLUETOOTH_ADMIN", '<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />'),
+              ("android.permission.ACCESS_FINE_LOCATION", '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />'),
+              ("android.permission.BLUETOOTH_SCAN", '<uses-permission android:name="android.permission.BLUETOOTH_SCAN" />'),
+              ("android.permission.BLUETOOTH_CONNECT", '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />'),
+              ("android.permission.VIBRATE", '<uses-permission android:name="android.permission.VIBRATE" />'),
+              ("android.permission.ACCESS_NETWORK_STATE", '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'),
+          ]
+          missing = [tag for key, tag in entries if key not in manifest]
+          if missing:
+              block = "\n    ".join(missing) + "\n\n    <application"
+              manifest = manifest.replace("<application", block, 1)
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(manifest)
+
+          def write_png(path, size):
+              rows = []
+              for y in range(size):
+                  row = bytearray([0])
+                  for x in range(size):
+                      nx, ny = x / size, y / size
+                      t = 0.65 * ny + 0.35 * nx
+                      # Sky-blue (#0284c7) to teal-mint (#0d9488)
+                      r = int(2 * (1 - t) + 13 * t)
+                      g = int(132 * (1 - t) + 148 * t)
+                      b = int(199 * (1 - t) + 136 * t)
+
+                      # Wooden hanger
+                      if 0.25 <= ny <= 0.35 and abs(nx - 0.50) <= (ny - 0.24) * 1.45:
+                          if abs(ny - (0.25 + abs(nx - 0.50) * 0.62)) <= 0.025:
+                              r, g, b = 217, 155, 92
+                      # Hook arch
+                      hx = (nx - 0.50) / 0.055
+                      hy = (ny - 0.20) / 0.055
+                      dh = math.sqrt(hx * hx + hy * hy)
+                      if 0.62 <= dh <= 1.05 and ny <= 0.22:
+                          r, g, b = 245, 188, 52
+
+                      # Pastel cream baby onesie silhouette
+                      in_body = (0.33 <= ny <= 0.78 and abs(nx - 0.50) <= 0.16)
+                      in_sleeve = (0.34 <= ny <= 0.49 and abs(nx - 0.50) <= 0.28 and (ny - 0.33) >= (abs(nx - 0.50) - 0.14) * 0.65)
+                      in_neck = (((nx - 0.50) / 0.08) ** 2 + ((ny - 0.325) / 0.055) ** 2 <= 1.0)
+                      in_lleg = (((nx - 0.36) / 0.075) ** 2 + ((ny - 0.77) / 0.09) ** 2 <= 1.0)
+                      in_rleg = (((nx - 0.64) / 0.075) ** 2 + ((ny - 0.77) / 0.09) ** 2 <= 1.0)
+                      if (in_body or in_sleeve) and not in_neck and not in_lleg and not in_rleg:
+                          r, g, b = 254, 247, 234
+                          # Center golden star button
+                          sd = math.sqrt((nx - 0.50) ** 2 + (ny - 0.49) ** 2)
+                          if sd <= 0.052:
+                              r, g, b = 251, 191, 36
+                          # Bottom snap dots
+                          for sx in (0.46, 0.50, 0.54):
+                              if math.sqrt((nx - sx) ** 2 + (ny - 0.745) ** 2) <= 0.015:
+                                  r, g, b = 217, 175, 120
+
+                      # Side barcode price tag (white & gold)
+                      if 0.66 <= nx <= 0.84 and 0.48 <= ny <= 0.72:
+                          r, g, b = 255, 255, 255
+                          if nx <= 0.675 or nx >= 0.825 or ny <= 0.495 or ny >= 0.705:
+                              r, g, b = 217, 119, 6
+                          elif 0.54 <= ny <= 0.66 and 0.695 <= nx <= 0.805:
+                              col = int((nx - 0.695) / 0.011)
+                              if col in (0, 2, 3, 5, 7, 9):
+                                  r, g, b = 15, 23, 42
+
+                      row.extend([r, g, b, 255])
+                  rows.append(bytes(row))
+              raw = b"".join(rows)
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              with open(path, "wb") as f:
+                  f.write(png)
+
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          for folder, sz in sizes.items():
+              for name in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                  write_png(f"android/app/src/main/res/{folder}/{name}", sz)
+          PY
+
+          npx cap sync android
+
+      - name: Build & Sign Release APK
+        run: |
+          if [ ! -f "release-key.jks" ]; then
+            keytool -genkeypair -v \
+              -keystore release-key.jks \
+              -alias simplepos \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "SimplePOS@2026" \
+              -keypass "SimplePOS@2026" \
+              -dname "CN=Simple POS, OU=SaaS, O=Simple POS, L=Yangon, ST=Yangon, C=MM"
+          fi
+          cp release-key.jks android/app/release-key.jks
+
+          SHA1_FP=$(keytool -list -v -keystore release-key.jks -alias simplepos -storepass "SimplePOS@2026" | grep -i "SHA1:" | head -n 1 | awk '{print $2}')
+          echo "SHA1_FP=$SHA1_FP" >> $GITHUB_ENV
+
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$UNSIGNED_APK" ]; then
+            UNSIGNED_APK="app/build/outputs/apk/release/app-release.apk"
+          fi
+
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" ../SimpleKidsPOS-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks app/release-key.jks \
+            --ks-pass "pass:SimplePOS@2026" \
+            --ks-key-alias "simplepos" \
+            --key-pass "pass:SimplePOS@2026" \
+            --out ../SimpleKidsPOS-release.apk \
+            ../SimpleKidsPOS-aligned.apk
+
+      - name: Publish Direct APK Link to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.${{ github.run_number }}
+          name: Simple Kids POS v2.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            ### 🔑 Firebase SHA-1 Fingerprint:
+            `${{ env.SHA1_FP }}`
+          files: SimpleKidsPOS-release.apk
